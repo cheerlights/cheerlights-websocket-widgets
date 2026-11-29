@@ -1,57 +1,33 @@
-var cheerlights_mqtt = {
+// The CheerLights color as a full-page widget, over MQTT on a secure WebSocket (wss://wss.cheerlights.com/mqtt).
+// MQTT.js reconnects by itself; the widget's link names the current color for hover and screen readers.
 
-    server: 'wss.cheerlights.com',
-    wss_port: 443,
-    client_id: 'cheerlights_js_' + Math.random().toString(16).substr(2, 8),
-    timeout: 5000,
-    interval: false,
-    color_topic: 'color',
-    hex_topic: 'hex'
-
+const cheerlights_mqtt = {
+  url: "wss://wss.cheerlights.com/mqtt",
+  topics: ["cheerlights", "cheerlightsRGB"],
+  reconnect_ms: 5000,
 };
 
-cheerlights_connect();
+const widget = document.getElementById("widget");
+const link = widget.querySelector("a");
+const color = { name: null, hex: null };
 
-function cheerlights_connect() {
-
-    // create a client instance for the cheerlights mqtt server
-    client = new Paho.MQTT.Client(cheerlights_mqtt.server, cheerlights_mqtt.wss_port, cheerlights_mqtt.client_id);
-
-    // set callback handlers
-    client.onConnectionLost = cheerlights_reconnect;
-    client.onFailure = cheerlights_reconnect;
-    client.onMessageArrived = cheerlights_message;
-
-    // connect the client
-    client.connect({
-        onSuccess: cheerlights_subscribe,
-        useSSL: true
-    });
-
+function show() {
+  if (color.hex) widget.style.backgroundColor = color.hex;
+  if (color.name) {
+    const label = `The CheerLights color is ${color.name}`;
+    link.title = label;
+    link.setAttribute("aria-label", label);
+    document.title = `CheerLights: ${color.name}`;
+  }
 }
 
-function cheerlights_subscribe() {
+const client = mqtt.connect(cheerlights_mqtt.url, { reconnectPeriod: cheerlights_mqtt.reconnect_ms });
 
-    // clear interval
-    clearInterval(cheerlights_mqtt.interval);
+client.on("connect", () => client.subscribe(cheerlights_mqtt.topics));
 
-    // subscribe to the cheerlights color topic
-    client.subscribe(cheerlights_mqtt.color_topic);
-
-}
-
-function cheerlights_reconnect(responseObject) {
-
-    // try to connect to cheerlights after timeout
-    cheerlights_mqtt.interval = setInterval(cheerlights_connect, cheerlights_mqtt.timeout);
-
-}
-
-function cheerlights_message(message) {
-
-    const widget = document.getElementById('widget');
-
-    // set the background color to the latest cheerlights color
-    widget.style.backgroundColor = message.payloadString;
-
-}
+client.on("message", (topic, message) => {
+  const value = message.toString().trim();
+  if (topic === "cheerlightsRGB" && /^#[0-9a-f]{6}$/i.test(value)) color.hex = value;
+  if (topic === "cheerlights") color.name = value;
+  show();
+});
